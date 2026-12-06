@@ -19,15 +19,25 @@ ACheckpointActor::ACheckpointActor()
 
 	BrazierSprite = CreateDefaultSubobject<UPaperSpriteComponent>(TEXT("BrazierSprite"));
 	BrazierSprite->SetupAttachment(SceneRoot);
+	BrazierSprite->SetRelativeLocation(FVector(0.0f, 0.0f, 12.0f));
 	BrazierSprite->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
-	BrazierSprite->SetRelativeScale3D(FVector(2.8f, 2.8f, 2.8f));
-	BrazierSprite->SetSpriteColor(FLinearColor(0.55f, 0.65f, 0.85f, 1.0f));
+	BrazierSprite->SetRelativeScale3D(FVector(1.85f, 1.85f, 1.85f));
+	BrazierSprite->SetSpriteColor(FLinearColor(0.58f, 0.68f, 0.88f, 1.0f));
 	BrazierSprite->SetCollisionProfileName(TEXT("NoCollision"));
+	BrazierSprite->SetCastShadow(false);
 
-	static ConstructorHelpers::FObjectFinder<UPaperSprite> BrazierFinder(TEXT("/Game/ASSETS/Textures/fire-brazier_Sprite.fire-brazier_Sprite"));
+	static ConstructorHelpers::FObjectFinder<UPaperSprite> BrazierFinder(TEXT("/Game/ASSETS/Overhaul/Sprites/S_CheckpointBrazier.S_CheckpointBrazier"));
 	if (BrazierFinder.Succeeded())
 	{
 		BrazierSprite->SetSprite(BrazierFinder.Object);
+	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UPaperSprite> FallbackBrazierFinder(TEXT("/Game/ASSETS/Textures/fire-brazier_Sprite.fire-brazier_Sprite"));
+		if (FallbackBrazierFinder.Succeeded())
+		{
+			BrazierSprite->SetSprite(FallbackBrazierFinder.Object);
+		}
 	}
 
 	FlameLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("FlameLight"));
