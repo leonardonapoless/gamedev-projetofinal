@@ -151,7 +151,12 @@ void AInimigoActor::BeginPlay()
 		HPBarMesh->SetVectorParameterValueOnMaterials(TEXT("Color"), FVector(0.92f, 0.16f, 0.14f));
 	}
 
-	const FVector StartLoc = GetActorLocation();
+	FVector StartLoc = GetActorLocation();
+	if (!FMath::IsNearlyEqual(StartLoc.X, 1740.0f, 0.5f))
+	{
+		StartLoc.X = 1740.0f;
+		SetActorLocation(StartLoc, false);
+	}
 	InitialY = StartLoc.Y;
 	InitialZ = StartLoc.Z;
 	UpdateSpriteFacing();

@@ -25,28 +25,46 @@ AGateActor::AGateActor()
 
 	GateArchSprite = CreateDefaultSubobject<UPaperSpriteComponent>(TEXT("GateArchSprite"));
 	GateArchSprite->SetupAttachment(SceneRoot);
-	GateArchSprite->SetRelativeLocation(FVector(4.0f, 0.0f, 95.0f));
+	GateArchSprite->SetRelativeLocation(FVector(4.0f, 0.0f, PortcullisBaseZ));
 	GateArchSprite->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
-	GateArchSprite->SetRelativeScale3D(FVector(3.4f, 3.4f, 3.4f));
+	GateArchSprite->SetRelativeScale3D(FVector(DoorBaseScale, DoorBaseScale, DoorBaseScale));
 	GateArchSprite->SetCollisionProfileName(TEXT("NoCollision"));
+	GateArchSprite->SetCastShadow(false);
 
-	static ConstructorHelpers::FObjectFinder<UPaperSprite> ArchSpriteFinder(TEXT("/Game/ASSETS/Textures/castle-arch_Sprite.castle-arch_Sprite"));
+	static ConstructorHelpers::FObjectFinder<UPaperSprite> ArchSpriteFinder(TEXT("/Game/ASSETS/Overhaul/Sprites/S_TransitionDoor_Opened.S_TransitionDoor_Opened"));
 	if (ArchSpriteFinder.Succeeded())
 	{
 		GateArchSprite->SetSprite(ArchSpriteFinder.Object);
 	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UPaperSprite> FallbackArchFinder(TEXT("/Game/ASSETS/Textures/castle-arch_Sprite.castle-arch_Sprite"));
+		if (FallbackArchFinder.Succeeded())
+		{
+			GateArchSprite->SetSprite(FallbackArchFinder.Object);
+		}
+	}
 
 	GatePortcullisSprite = CreateDefaultSubobject<UPaperSpriteComponent>(TEXT("GatePortcullisSprite"));
 	GatePortcullisSprite->SetupAttachment(SceneRoot);
-	GatePortcullisSprite->SetRelativeLocation(FVector(-6.0f, 0.0f, PortcullisBaseZ));
+	GatePortcullisSprite->SetRelativeLocation(FVector(-4.0f, 0.0f, PortcullisBaseZ));
 	GatePortcullisSprite->SetRelativeRotation(FRotator(0.0f, 90.0f, 0.0f));
-	GatePortcullisSprite->SetRelativeScale3D(FVector(3.1f, 3.1f, 3.1f));
+	GatePortcullisSprite->SetRelativeScale3D(FVector(DoorBaseScale, DoorBaseScale, DoorBaseScale));
 	GatePortcullisSprite->SetCollisionProfileName(TEXT("NoCollision"));
+	GatePortcullisSprite->SetCastShadow(false);
 
-	static ConstructorHelpers::FObjectFinder<UPaperSprite> PortcullisSpriteFinder(TEXT("/Game/ASSETS/Textures/castle-portcullis_Sprite.castle-portcullis_Sprite"));
+	static ConstructorHelpers::FObjectFinder<UPaperSprite> PortcullisSpriteFinder(TEXT("/Game/ASSETS/Overhaul/Sprites/S_TransitionDoor_Closed.S_TransitionDoor_Closed"));
 	if (PortcullisSpriteFinder.Succeeded())
 	{
 		GatePortcullisSprite->SetSprite(PortcullisSpriteFinder.Object);
+	}
+	else
+	{
+		static ConstructorHelpers::FObjectFinder<UPaperSprite> FallbackDoorFinder(TEXT("/Game/ASSETS/Textures/castle-portcullis_Sprite.castle-portcullis_Sprite"));
+		if (FallbackDoorFinder.Succeeded())
+		{
+			GatePortcullisSprite->SetSprite(FallbackDoorFinder.Object);
+		}
 	}
 
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
@@ -89,6 +107,7 @@ void AGateActor::BeginPlay()
 		GM->SetPortalCoinsNeeded(MoedasNecessarias);
 		bWasUnlocked = GM->IsPortalUnlocked();
 		PortcullisOpenAlpha = bWasUnlocked ? 1.0f : 0.0f;
+		ApplyDoorOpenVisual(PortcullisOpenAlpha);
 		UpdatePortalLight(bWasUnlocked);
 	}
 }
@@ -109,13 +128,25 @@ void AGateActor::Tick(float DeltaSeconds)
 	const float TargetAlpha = bWasUnlocked ? 1.0f : 0.0f;
 	if (!FMath::IsNearlyEqual(PortcullisOpenAlpha, TargetAlpha, 0.002f))
 	{
-		PortcullisOpenAlpha = FMath::FInterpTo(PortcullisOpenAlpha, TargetAlpha, DeltaSeconds, 3.2f);
-		if (IsValid(GatePortcullisSprite))
-		{
-			GatePortcullisSprite->SetRelativeLocation(FVector(-6.0f, 0.0f, PortcullisBaseZ + PortcullisOpenAlpha * 180.0f));
-			GatePortcullisSprite->SetSpriteColor(FLinearColor(1.0f, 1.0f, 1.0f, 1.0f - PortcullisOpenAlpha * 0.75f));
-		}
+		PortcullisOpenAlpha = FMath::FInterpTo(PortcullisOpenAlpha, TargetAlpha, DeltaSeconds, 3.6f);
+		ApplyDoorOpenVisual(PortcullisOpenAlpha);
 	}
+}
+
+void AGateActor::ApplyDoorOpenVisual(float Alpha)
+{
+	if (!IsValid(GatePortcullisSprite))
+	{
+		return;
+	}
+	// Smooth hinged door swing reveal: narrow horizontally toward left hinge and fade as doorway opens
+	const float ClampedAlpha = FMath::Clamp(Alpha, 0.0f, 1.0f);
+	const float ScaleX = FMath::Lerp(DoorBaseScale, 0.25f, ClampedAlpha);
+	const float HingeShiftY = -48.0f * ClampedAlpha;
+	GatePortcullisSprite->SetRelativeLocation(FVector(-4.0f, HingeShiftY, PortcullisBaseZ));
+	GatePortcullisSprite->SetRelativeScale3D(FVector(ScaleX, DoorBaseScale, DoorBaseScale));
+	GatePortcullisSprite->SetSpriteColor(FLinearColor(1.0f, 1.0f, 1.0f, 1.0f - ClampedAlpha));
+	GatePortcullisSprite->SetVisibility(ClampedAlpha < 0.98f);
 }
 
 void AGateActor::HandleGateStateChanged(bool bUnlocked, int32 CoinsHave, int32 CoinsNeeded, int32 EnemiesLeft)

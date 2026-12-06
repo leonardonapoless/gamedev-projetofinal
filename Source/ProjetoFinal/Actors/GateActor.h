@@ -69,8 +69,10 @@ public:
 
 private:
 	void UpdatePortalLight(bool bUnlocked);
+	void ApplyDoorOpenVisual(float Alpha);
 
-	float PortcullisBaseZ = 95.0f;
+	float DoorBaseScale = 5.6f;
+	float PortcullisBaseZ = 92.4f;
 	float PortcullisOpenAlpha = 0.0f;
 	bool bTriggered = false;
 	bool bWasUnlocked = false;
