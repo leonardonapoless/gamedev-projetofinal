@@ -1390,7 +1390,7 @@ namespace
 		}
 
 		const float PlayMinY = -2280.0f;
-		const float PlayMaxY = 4400.0f;
+		const float PlayMaxY = 4780.0f;
 
 		// Crisp Dark Gothic Interior Atmosphere:
 		// Front-angled moonlit slate DirectionalLight illuminates slab bricks clearly; near-zero dark slate fog prevents cyan blowout!
@@ -1448,7 +1448,7 @@ namespace
 		AddHazard(Level, TEXT("Castelo_Spike5"), 3480.0f, 120.0f);
 		AddHazard(Level, TEXT("Castelo_Spike6"), 3940.0f, 120.0f);
 		AddChest(Level, TEXT("Castelo_ThroneChest"), 3520.0f, 290.0f, 4, false);
-		AddGate(Level, Assets, TEXT("portao_vitoria_castelo"), 4240.0f, 120.0f, FName(TEXT("1-villa")), true);
+		AddGate(Level, Assets, TEXT("portao_vitoria_castelo"), 4572.0f, 120.0f, FName(TEXT("1-villa")), true);
 
 		AddCoinArc(Level, Assets, TEXT("Castelo_C1"), -1040.0f, -780.0f, 90.0f, 220.0f, 3);
 		AddCoinArc(Level, Assets, TEXT("Castelo_C2"), 210.0f, 540.0f, 130.0f, 250.0f, 4);
@@ -1545,6 +1545,72 @@ UProjetoBuildLevelsCommandlet::UProjetoBuildLevelsCommandlet()
 
 int32 UProjetoBuildLevelsCommandlet::Main(const FString& Params)
 {
+	if (Params.Contains(TEXT("PatchCasteloBounds")))
+	{
+		const FString MapPath = TEXT("/Game/LEVELS/3-castelo");
+		UPackage* Pkg = LoadPackage(nullptr, *MapPath, LOAD_None);
+		UWorld* World = Pkg ? UWorld::FindWorldInPackage(Pkg) : nullptr;
+		if (!World || !World->PersistentLevel)
+		{
+			UE_LOG(LogTemp, Error, TEXT("ProjetoBuildLevels: Failed loading %s for bounds patch"), *MapPath);
+			return 1;
+		}
+
+		const float PlayMinY = -2280.0f;
+		const float PlayMaxY = 4780.0f;
+		bool bUpdatedRight = false;
+		bool bUpdatedCeil = false;
+		bool bUpdatedPlayer = false;
+
+		for (AActor* Actor : World->PersistentLevel->Actors)
+		{
+			if (!IsValid(Actor)) continue;
+			const FString Label = Actor->GetActorLabel();
+			if (Label == TEXT("Bound_RightWall"))
+			{
+				if (USceneComponent* Root = Actor->GetRootComponent())
+				{
+					Root->SetRelativeLocation(FVector(1740.0f, PlayMaxY + 60.0f, 100.0f));
+					Actor->MarkPackageDirty();
+					bUpdatedRight = true;
+				}
+			}
+			else if (Label == TEXT("Bound_Ceiling"))
+			{
+				if (USceneComponent* Root = Actor->GetRootComponent())
+				{
+					const float CeilStartY = PlayMinY - 200.0f;
+					const float CeilEndY = PlayMaxY + 200.0f;
+					Root->SetRelativeLocation(FVector(1740.0f, 0.5f * (CeilStartY + CeilEndY), 1120.0f));
+					Root->SetRelativeScale3D(FVector(5.0f, (CeilEndY - CeilStartY) / 100.0f, 1.2f));
+					Actor->MarkPackageDirty();
+					bUpdatedCeil = true;
+				}
+			}
+			else if (ARatinhoCharacter* Player = Cast<ARatinhoCharacter>(Actor))
+			{
+				Player->LevelMaxY = PlayMaxY - 34.0f;
+				Player->CameraEdgeMarginY = 480.0f;
+				Player->MarkPackageDirty();
+				bUpdatedPlayer = true;
+			}
+		}
+
+		if (!bUpdatedRight || !bUpdatedCeil || !bUpdatedPlayer)
+		{
+			UE_LOG(LogTemp, Error, TEXT("ProjetoBuildLevels: Incomplete 3-castelo bounds patch (Right=%d Ceil=%d Player=%d)"),
+				bUpdatedRight ? 1 : 0, bUpdatedCeil ? 1 : 0, bUpdatedPlayer ? 1 : 0);
+			return 1;
+		}
+		if (!SaveLevelMap(Pkg, World, MapPath))
+		{
+			return 1;
+		}
+		UE_LOG(LogTemp, Display, TEXT("ProjetoBuildLevels: Patched 3-castelo bounds cleanly (PlayMaxY=%.1f, LevelMaxY=%.1f, CameraEdgeMarginY=480.0)"),
+			PlayMaxY, PlayMaxY - 34.0f);
+		return 0;
+	}
+
 	FLevelAssets Assets;
 	Assets.CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	Assets.PlaneMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));

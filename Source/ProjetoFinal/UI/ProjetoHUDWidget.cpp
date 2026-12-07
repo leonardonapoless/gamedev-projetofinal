@@ -181,9 +181,10 @@ void UProjetoHUDWidget::UpdateSpeechBubble(float DeltaSeconds)
 		if (SpeechPhaseTimer <= 0.0f)
 		{
 			SpeechPhase = ESpeechPhase::Typing;
-			TypedCharCount = 0;
-			SpeechTypeAccum = 0.0f;
-			Txt_SpeechBubble->SetText(FText::GetEmpty());
+			const FString& Line = SpeechLines[CurrentSpeechIndex];
+			TypedCharCount = FMath::Min(1, Line.Len());
+			SpeechTypeAccum = static_cast<float>(TypedCharCount);
+			Txt_SpeechBubble->SetText(FText::FromString(Line.Left(TypedCharCount)));
 			Panel_SpeechBubble->SetVisibility(ESlateVisibility::HitTestInvisible);
 			Panel_SpeechBubble->SetRenderOpacity(1.0f);
 			if (Img_SpeechTail)
@@ -218,9 +219,10 @@ void UProjetoHUDWidget::UpdateSpeechBubble(float DeltaSeconds)
 			{
 				++CurrentSpeechIndex;
 				SpeechPhase = ESpeechPhase::Typing;
-				TypedCharCount = 0;
-				SpeechTypeAccum = 0.0f;
-				Txt_SpeechBubble->SetText(FText::GetEmpty());
+				const FString& NextLine = SpeechLines[CurrentSpeechIndex];
+				TypedCharCount = FMath::Min(1, NextLine.Len());
+				SpeechTypeAccum = static_cast<float>(TypedCharCount);
+				Txt_SpeechBubble->SetText(FText::FromString(NextLine.Left(TypedCharCount)));
 			}
 			else
 			{
@@ -252,8 +254,8 @@ void UProjetoHUDWidget::UpdateSpeechBubble(float DeltaSeconds)
 		{
 			const FVector2D ViewportSize = UWidgetLayoutLibrary::GetViewportSize(this) / FMath::Max(0.25f, UWidgetLayoutLibrary::GetViewportScale(this));
 			const float BobY = FMath::Sin(SpeechBobClock * 3.8f) * 3.5f;
-			const float BubbleHalfWidth = FMath::Max(190.0f, Panel_SpeechBubble->GetDesiredSize().X * 0.5f);
-			const float HorizontalMargin = BubbleHalfWidth + 24.0f;
+			const float ActualHalfW = FMath::Max(90.0f, Panel_SpeechBubble->GetDesiredSize().X * 0.5f);
+			const float HorizontalMargin = FMath::Max(190.0f, ActualHalfW) + 24.0f;
 			const float ClampedX = FMath::Clamp(ViewportPos.X, HorizontalMargin, FMath::Max(HorizontalMargin, ViewportSize.X - HorizontalMargin));
 			const float ClampedY = FMath::Clamp(ViewportPos.Y + BobY, 105.0f, FMath::Max(160.0f, ViewportSize.Y - 40.0f));
 
@@ -265,7 +267,12 @@ void UProjetoHUDWidget::UpdateSpeechBubble(float DeltaSeconds)
 			{
 				if (UCanvasPanelSlot* TailSlot = Cast<UCanvasPanelSlot>(Img_SpeechTail->Slot))
 				{
-					TailSlot->SetPosition(FVector2D(ClampedX, ClampedY - 14.0f));
+					// Point tail directly at character's head while staying cleanly within the bubble's flat bottom span.
+					const float TailMargin = 28.0f;
+					const float TailMinX = ClampedX - FMath::Max(0.0f, ActualHalfW - TailMargin);
+					const float TailMaxX = ClampedX + FMath::Max(0.0f, ActualHalfW - TailMargin);
+					const float TailX = FMath::Clamp(ViewportPos.X, TailMinX, TailMaxX);
+					TailSlot->SetPosition(FVector2D(TailX, ClampedY - 15.5f));
 				}
 			}
 		}
@@ -358,7 +365,6 @@ void UProjetoHUDWidget::HandleGateStateChanged(bool bUnlocked, int32 CoinsHave, 
 void UProjetoHUDWidget::UpdateObjectiveDisplay(int32 Remaining)
 {
 	const bool bUnlocked = (Remaining <= 0);
-	const FLinearColor GoldColor(0.96f, 0.82f, 0.38f, 1.0f);
 	const FLinearColor EmeraldColor(0.42f, 0.96f, 0.62f, 1.0f);
 	const FLinearColor IvoryColor(0.96f, 0.94f, 0.89f, 1.0f);
 
@@ -369,7 +375,7 @@ void UProjetoHUDWidget::UpdateObjectiveDisplay(int32 Remaining)
 		{
 			Img_ObjetivoIcon->SetBrushFromTexture(TargetIcon, false);
 		}
-		Img_ObjetivoIcon->SetColorAndOpacity(bUnlocked ? GoldColor : IvoryColor);
+		Img_ObjetivoIcon->SetColorAndOpacity(FLinearColor::White);
 	}
 
 	if (Txt_Objetivo)

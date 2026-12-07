@@ -19,6 +19,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Components/TextBlock.h"
 #include "Components/Widget.h"
 #include "EdGraph/EdGraph.h"
@@ -29,6 +30,7 @@
 #include "Engine/Level.h"
 #include "Engine/PointLight.h"
 #include "Engine/PostProcessVolume.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "Game/ProjetoGameplayGameMode.h"
 #include "Game/ProjetoMainMenuGameMode.h"
@@ -207,6 +209,20 @@ int32 UProjetoVerifyCommandlet::Main(const FString& Params)
 					{
 						Fail(FString::Printf(TEXT("%s Border '%s' uses raw untextured brush"), E.Path, *B->GetName()));
 					}
+					if (B->Background.DrawAs == ESlateBrushDrawType::Box)
+					{
+						const FMargin& M = B->Background.Margin;
+						const FVector2D& Sz = B->Background.ImageSize;
+						if (Sz.X < 16.0f || Sz.Y < 16.0f ||
+							M.Left <= 0.0f || M.Left >= 0.48f ||
+							M.Top <= 0.0f || M.Top >= 0.48f ||
+							M.Right <= 0.0f || M.Right >= 0.48f ||
+							M.Bottom <= 0.0f || M.Bottom >= 0.48f)
+						{
+							Fail(FString::Printf(TEXT("%s Border '%s' has broken 9-slice brush (Size=%.0fx%.0f Margin=%.3f,%.3f,%.3f,%.3f)"),
+								E.Path, *B->GetName(), Sz.X, Sz.Y, M.Left, M.Top, M.Right, M.Bottom));
+						}
+					}
 				}
 			}
 
@@ -260,6 +276,10 @@ int32 UProjetoVerifyCommandlet::Main(const FString& Params)
 
 		int32 Enemies = 0, Coins = 0, Gates = 0, Players = 0, Hazards = 0, Checkpoints = 0, MovingPlats = 0, BouncePads = 0, Crates = 0, Lights = 0, Fogs = 0, PPVs = 0;
 		int32 LeftBounds = 0, RightBounds = 0, StrayBrushes = 0, SpriteRotClusters = 0, MenuMusicPlayers = 0, LegacyMenuMusic = 0;
+		ARatinhoCharacter* FoundPlayer = nullptr;
+		AGateActor* FoundGate = nullptr;
+		AStaticMeshActor* FoundRightBound = nullptr;
+		TArray<AStaticMeshActor*> AllStaticMeshes;
 
 		for (AActor* Actor : World->PersistentLevel->Actors)
 		{
@@ -267,7 +287,15 @@ int32 UProjetoVerifyCommandlet::Main(const FString& Params)
 			const FString ClassPath = Actor->GetClass()->GetPathName();
 
 			if (Actor->GetActorLabel() == TEXT("Bound_LeftWall")) ++LeftBounds;
-			else if (Actor->GetActorLabel() == TEXT("Bound_RightWall")) ++RightBounds;
+			else if (Actor->GetActorLabel() == TEXT("Bound_RightWall"))
+			{
+				++RightBounds;
+				FoundRightBound = Cast<AStaticMeshActor>(Actor);
+			}
+			if (AStaticMeshActor* SMA = Cast<AStaticMeshActor>(Actor))
+			{
+				AllStaticMeshes.Add(SMA);
+			}
 
 			if (Actor->IsA<AMenuMusicPlayerActor>()) ++MenuMusicPlayers;
 			if (ClassPath.Contains(TEXT("bp_mainMenuMusicPlayer"))) ++LegacyMenuMusic;
@@ -286,8 +314,8 @@ int32 UProjetoVerifyCommandlet::Main(const FString& Params)
 			else if (Actor->IsA<APostProcessVolume>()) ++PPVs;
 			else if (Actor->IsA<AInimigoActor>()) ++Enemies;
 			else if (Actor->IsA<ACoinActor>()) ++Coins;
-			else if (Actor->IsA<AGateActor>()) ++Gates;
-			else if (Actor->IsA<ARatinhoCharacter>()) ++Players;
+			else if (AGateActor* G = Cast<AGateActor>(Actor)) { ++Gates; FoundGate = G; }
+			else if (ARatinhoCharacter* P = Cast<ARatinhoCharacter>(Actor)) { ++Players; FoundPlayer = P; }
 			else if (Actor->IsA<AHazardActor>()) ++Hazards;
 			else if (Actor->IsA<ACheckpointActor>()) ++Checkpoints;
 			else if (Actor->IsA<AMovingPlatformActor>()) ++MovingPlats;
@@ -336,6 +364,29 @@ int32 UProjetoVerifyCommandlet::Main(const FString& Params)
 			{
 				Fail(FString::Printf(TEXT("%s incomplete gameplay layout (P=%d G=%d E=%d C=%d MP=%d BP=%d H=%d CP=%d Cr=%d L=%d R=%d)"),
 					MapPath, Players, Gates, Enemies, Coins, MovingPlats, BouncePads, Hazards, Checkpoints, Crates, LeftBounds, RightBounds));
+			}
+
+			// Verify Gate is strictly reachable inside player LevelMaxY and Bound_RightWall!
+			if (FoundPlayer && FoundGate && FoundGate->GetRootComponent())
+			{
+				const FVector GateLoc = FoundGate->GetRootComponent()->GetRelativeLocation();
+				if (FoundPlayer->LevelMaxY < GateLoc.Y)
+				{
+					Fail(FString::Printf(TEXT("%s UNREACHABLE GATE: Player LevelMaxY=%.1f < Gate.Y=%.1f"),
+						MapPath, FoundPlayer->LevelMaxY, GateLoc.Y));
+				}
+				if (FoundRightBound && FoundRightBound->GetRootComponent())
+				{
+					const FVector Loc = FoundRightBound->GetRootComponent()->GetRelativeLocation();
+					const FVector Scale = FoundRightBound->GetRootComponent()->GetRelativeScale3D();
+					const float HalfY = FMath::Abs(Scale.Y) * 50.0f;
+					const float WallMinY = Loc.Y - HalfY;
+					if (WallMinY < GateLoc.Y + 40.0f)
+					{
+						Fail(FString::Printf(TEXT("%s UNREACHABLE GATE: Bound_RightWall MinY=%.1f blocks Gate.Y=%.1f (LocY=%.1f ScaleY=%.2f)"),
+							MapPath, WallMinY, GateLoc.Y, Loc.Y, Scale.Y));
+					}
+				}
 			}
 		}
 

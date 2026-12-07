@@ -54,16 +54,17 @@
 
 namespace
 {
-	const FString PngDir = TEXT("/Users/leonardonapoles/.gemini/antigravity/brain/9d47c8e3-e744-4768-b930-131d878d4057/scratch/ui_pngs_v3");
+	const FString PngDir = TEXT("/Users/leonardonapoles/.gemini/antigravity/brain/5e93615a-595f-45f5-a3c2-2f3d4c44e076/scratch/ui_pngs_v4");
 	const FString FontDir = TEXT("/Users/leonardonapoles/.gemini/antigravity/brain/9d47c8e3-e744-4768-b930-131d878d4057/scratch/fonts");
 
-	// Pixel-Gothic Dreamcore Palette
+	// Twilight Gothic-Dreamcore Palette
 	const FLinearColor ColIvory(0.97f, 0.95f, 0.90f, 1.0f);
-	const FLinearColor ColLavender(0.76f, 0.71f, 0.96f, 1.0f);
-	const FLinearColor ColGold(0.96f, 0.80f, 0.36f, 1.0f);
+	const FLinearColor ColLavender(0.78f, 0.73f, 0.97f, 1.0f);
+	const FLinearColor ColMutedLavender(0.68f, 0.64f, 0.84f, 1.0f);
+	const FLinearColor ColGold(0.97f, 0.82f, 0.39f, 1.0f);
+	const FLinearColor ColPrimaryLabel(1.0f, 0.90f, 0.56f, 1.0f);
 	const FLinearColor ColCrimson(0.92f, 0.30f, 0.34f, 1.0f);
-	const FLinearColor ColInkDark(0.08f, 0.05f, 0.14f, 1.0f);
-	const FLinearColor ColShadow(0.02f, 0.015f, 0.04f, 0.92f);
+	const FLinearColor ColShadow(0.02f, 0.015f, 0.045f, 0.90f);
 
 	struct FTexCache
 	{
@@ -107,48 +108,6 @@ namespace
 		}
 		Pkg->MarkPackageDirty();
 		return UPackage::SavePackage(Pkg, Asset, RF_Public | RF_Standalone, *Filename, GError, nullptr, false, true, SAVE_NoError);
-	}
-
-	void PreserveNativeCDOComponents(UBlueprint* BP)
-	{
-		if (!BP || !BP->GeneratedClass || !BP->ParentClass) return;
-		UObject* BPCDO = BP->GeneratedClass->GetDefaultObject(false);
-		UObject* ParentCDO = BP->ParentClass->GetDefaultObject(false);
-		if (!BPCDO || !ParentCDO) return;
-
-		for (TFieldIterator<FObjectProperty> PropIt(BP->ParentClass); PropIt; ++PropIt)
-		{
-			FObjectProperty* ObjProp = *PropIt;
-			if (!ObjProp || !ObjProp->PropertyClass || !ObjProp->PropertyClass->IsChildOf(UActorComponent::StaticClass()))
-			{
-				continue;
-			}
-			UActorComponent* ParentComp = Cast<UActorComponent>(ObjProp->GetObjectPropertyValue_InContainer(ParentCDO));
-			if (!IsValid(ParentComp)) continue;
-
-			UActorComponent* CurComp = Cast<UActorComponent>(ObjProp->GetObjectPropertyValue_InContainer(BPCDO));
-			if (!IsValid(CurComp) || CurComp->GetOuter() != BPCDO || CurComp->CreationMethod != EComponentCreationMethod::Native)
-			{
-				if (UActorComponent* NativeSubobj = Cast<UActorComponent>(BPCDO->GetDefaultSubobjectByName(ParentComp->GetFName())))
-				{
-					ObjProp->SetObjectPropertyValue_InContainer(BPCDO, NativeSubobj);
-				}
-			}
-		}
-
-		if (AActor* ActorBPCDO = Cast<AActor>(BPCDO))
-		{
-			if (AActor* ActorParentCDO = Cast<AActor>(ParentCDO))
-			{
-				if (USceneComponent* ParentRoot = ActorParentCDO->GetRootComponent())
-				{
-					if (USceneComponent* NativeRoot = Cast<USceneComponent>(BPCDO->GetDefaultSubobjectByName(ParentRoot->GetFName())))
-					{
-						ActorBPCDO->SetRootComponent(NativeRoot);
-					}
-				}
-			}
-		}
 	}
 
 	UTexture2D* ImportUITexture(const FString& AssetName, const FString& PngFilePath, TextureFilter FilterMode)
@@ -252,14 +211,24 @@ namespace
 		return Font;
 	}
 
-	FSlateBrush MakeBoxBrush(UTexture2D* Tex, float MarginPx, const FLinearColor& Tint = FLinearColor::White)
+	FSlateBrush MakeBoxBrush(UTexture2D* Tex, float MarginPx, const FLinearColor& Tint = FLinearColor::White, float RetinaScale = 0.5f)
 	{
 		FSlateBrush Brush;
 		Brush.SetResourceObject(Tex);
-		Brush.ImageSize = Tex ? FVector2D(Tex->GetSizeX(), Tex->GetSizeY()) : FVector2D(32.0f, 32.0f);
+		float TexW = 64.0f;
+		float TexH = 64.0f;
+		if (Tex)
+		{
+			// Under -NullRHI commandlets, GetSizeX/Y() returns 0 before PlatformData builds; Source always holds imported dimensions.
+			const int32 SrcW = Tex->Source.IsValid() ? Tex->Source.GetSizeX() : Tex->GetSizeX();
+			const int32 SrcH = Tex->Source.IsValid() ? Tex->Source.GetSizeY() : Tex->GetSizeY();
+			if (SrcW > 0) TexW = static_cast<float>(SrcW);
+			if (SrcH > 0) TexH = static_cast<float>(SrcH);
+		}
+		Brush.ImageSize = FVector2D(FMath::Max(16.0f, TexW * RetinaScale), FMath::Max(16.0f, TexH * RetinaScale));
 		Brush.DrawAs = ESlateBrushDrawType::Box;
-		const float U = Tex ? (MarginPx / FMath::Max(1.0f, static_cast<float>(Tex->GetSizeX()))) : 0.25f;
-		const float V = Tex ? (MarginPx / FMath::Max(1.0f, static_cast<float>(Tex->GetSizeY()))) : 0.25f;
+		const float U = FMath::Clamp(MarginPx / FMath::Max(1.0f, TexW), 0.02f, 0.45f);
+		const float V = FMath::Clamp(MarginPx / FMath::Max(1.0f, TexH), 0.02f, 0.45f);
 		Brush.Margin = FMargin(U, V, U, V);
 		Brush.TintColor = FSlateColor(Tint);
 		return Brush;
@@ -305,6 +274,15 @@ namespace
 		return TB;
 	}
 
+	void SetWrapTextAt(UTextBlock* TB, float WrapPx)
+	{
+		if (!TB) return;
+		if (FFloatProperty* Prop = FindFProperty<FFloatProperty>(UTextLayoutWidget::StaticClass(), TEXT("WrapTextAt")))
+		{
+			Prop->SetPropertyValue_InContainer(TB, WrapPx);
+		}
+	}
+
 	UButton* MakeEditorialButton(UWidgetTree* Tree, const FName& BtnName, const FString& LabelText, const FTexCache& Tex,
 		UFont* Font, bool bLeftAligned, bool bPrimaryPill, int32 FontSize = 19)
 	{
@@ -314,19 +292,19 @@ namespace
 		FButtonStyle Style;
 		if (bPrimaryPill)
 		{
-			Style.SetNormal(MakeImageBrush(Tex.BtnPrimNorm, FVector2D(290.0f, 54.0f)));
-			Style.SetHovered(MakeImageBrush(Tex.BtnPrimHov, FVector2D(290.0f, 54.0f)));
-			Style.SetPressed(MakeImageBrush(Tex.BtnPrimPrs, FVector2D(290.0f, 54.0f)));
-			Style.SetNormalPadding(FMargin(20.0f, 8.0f));
-			Style.SetPressedPadding(FMargin(20.0f, 10.0f, 20.0f, 6.0f));
+			Style.SetNormal(MakeImageBrush(Tex.BtnPrimNorm, FVector2D(320.0f, 56.0f)));
+			Style.SetHovered(MakeImageBrush(Tex.BtnPrimHov, FVector2D(320.0f, 56.0f)));
+			Style.SetPressed(MakeImageBrush(Tex.BtnPrimPrs, FVector2D(320.0f, 56.0f)));
+			Style.SetNormalPadding(FMargin(22.0f, 8.0f));
+			Style.SetPressedPadding(FMargin(22.0f, 10.0f, 22.0f, 6.0f));
 		}
 		else
 		{
-			Style.SetNormal(MakeImageBrush(Tex.BtnNorm, FVector2D(290.0f, 48.0f)));
-			Style.SetHovered(MakeImageBrush(Tex.BtnHov, FVector2D(290.0f, 48.0f)));
-			Style.SetPressed(MakeImageBrush(Tex.BtnPrs, FVector2D(290.0f, 48.0f)));
-			Style.SetNormalPadding(FMargin(18.0f, 8.0f));
-			Style.SetPressedPadding(FMargin(18.0f, 10.0f, 18.0f, 6.0f));
+			Style.SetNormal(MakeImageBrush(Tex.BtnNorm, FVector2D(320.0f, 48.0f)));
+			Style.SetHovered(MakeImageBrush(Tex.BtnHov, FVector2D(320.0f, 48.0f)));
+			Style.SetPressed(MakeImageBrush(Tex.BtnPrs, FVector2D(320.0f, 48.0f)));
+			Style.SetNormalPadding(FMargin(20.0f, 8.0f));
+			Style.SetPressedPadding(FMargin(20.0f, 10.0f, 20.0f, 6.0f));
 		}
 		Btn->SetStyle(Style);
 
@@ -337,15 +315,15 @@ namespace
 			LabelText,
 			Font,
 			FontSize,
-			bPrimaryPill ? ColGold : ColIvory,
+			bPrimaryPill ? ColPrimaryLabel : ColIvory,
 			bLeftAligned ? ETextJustify::Left : ETextJustify::Center,
-			140,
+			150,
 			1.5f);
 		if (UButtonSlot* Slot = Cast<UButtonSlot>(Btn->AddChild(Label)))
 		{
 			Slot->SetHorizontalAlignment(bLeftAligned ? HAlign_Left : HAlign_Center);
 			Slot->SetVerticalAlignment(VAlign_Center);
-			Slot->SetPadding(FMargin(bLeftAligned ? 12.0f : 12.0f, 2.0f));
+			Slot->SetPadding(FMargin(12.0f, 2.0f));
 		}
 		return Btn;
 	}
@@ -356,10 +334,10 @@ namespace
 		UHorizontalBox* Row = Tree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), *FString::Printf(TEXT("KeyRow_%s"), *Suffix));
 
 		UBorder* KeyBorder = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), *FString::Printf(TEXT("KeyCap_%s"), *Suffix));
-		KeyBorder->SetBrush(MakeBoxBrush(Tex.KeycapClean, 6.0f));
-		KeyBorder->SetPadding(FMargin(12.0f, 5.0f));
+		KeyBorder->SetBrush(MakeBoxBrush(Tex.KeycapClean, 22.0f));
+		KeyBorder->SetPadding(FMargin(14.0f, 7.0f));
 
-		UTextBlock* KeyLabel = MakeText(Tree, *FString::Printf(TEXT("KeyTxt_%s"), *Suffix), KeyText, Fonts.Body, 13, ColGold, ETextJustify::Center);
+		UTextBlock* KeyLabel = MakeText(Tree, *FString::Printf(TEXT("KeyTxt_%s"), *Suffix), KeyText, Fonts.Body, 14, ColGold, ETextJustify::Center, 40, 1.0f);
 		if (UBorderSlot* BSlot = Cast<UBorderSlot>(KeyBorder->AddChild(KeyLabel)))
 		{
 			BSlot->SetHorizontalAlignment(HAlign_Center);
@@ -367,12 +345,12 @@ namespace
 		}
 
 		USizeBox* KeyBox = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), *FString::Printf(TEXT("KeySize_%s"), *Suffix));
-		KeyBox->SetMinDesiredWidth(190.0f);
+		KeyBox->SetWidthOverride(236.0f);
 		KeyBox->AddChild(KeyBorder);
 
 		UHorizontalBoxSlot* S1 = Row->AddChildToHorizontalBox(KeyBox);
 		S1->SetVerticalAlignment(VAlign_Center);
-		S1->SetPadding(FMargin(0.0f, 0.0f, 18.0f, 0.0f));
+		S1->SetPadding(FMargin(0.0f, 0.0f, 22.0f, 0.0f));
 
 		UTextBlock* Desc = MakeText(Tree, *FString::Printf(TEXT("KeyDesc_%s"), *Suffix), ActionText, Fonts.Body, 17, ColIvory, ETextJustify::Left);
 		Row->AddChildToHorizontalBox(Desc)->SetVerticalAlignment(VAlign_Center);
@@ -541,7 +519,7 @@ namespace
 		UImage* Scrim = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_ScrimLeft"));
 		Scrim->SetBrush(MakeImageBrush(Tex.ScrimLeft, FVector2D(512.0f, 32.0f)));
 		UCanvasPanelSlot* ScrimSlot = ScreenCanvas->AddChildToCanvas(Scrim);
-		ScrimSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.58f, 1.0f));
+		ScrimSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.52f, 1.0f));
 		ScrimSlot->SetOffsets(FMargin(0.0f));
 
 		USafeZone* SafeZone = Tree->ConstructWidget<USafeZone>(USafeZone::StaticClass(), TEXT("SafeZone_Root"));
@@ -552,46 +530,50 @@ namespace
 		UCanvasPanel* Root = Tree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
 		SafeZone->AddChild(Root);
 
-		// Pixel-Gothic Grimoire Frame on Left over Dreamcore Horizon
+		// Gilded Obsidian Grimoire Frame on Left over Twilight Diorama
 		UBorder* CardBorder = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Card_Border"));
-		CardBorder->SetBrush(MakeBoxBrush(Tex.MenuPanel, 12.0f));
-		CardBorder->SetPadding(FMargin(38.0f, 34.0f, 44.0f, 36.0f));
+		CardBorder->SetBrush(MakeBoxBrush(Tex.MenuPanel, 36.0f));
+		CardBorder->SetPadding(FMargin(44.0f, 36.0f, 44.0f, 40.0f));
 
 		UCanvasPanelSlot* MenuAnchor = Root->AddChildToCanvas(CardBorder);
 		MenuAnchor->SetAnchors(FAnchors(0.0f, 0.5f, 0.0f, 0.5f));
 		MenuAnchor->SetAlignment(FVector2D(0.0f, 0.5f));
-		MenuAnchor->SetOffsets(FMargin(74.0f, 0.0f, 0.0f, 0.0f));
+		MenuAnchor->SetOffsets(FMargin(78.0f, 0.0f, 0.0f, 0.0f));
 		MenuAnchor->SetAutoSize(true);
 
 		UVerticalBox* MenuVBox = Tree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Menu_VBox"));
 		CardBorder->AddChild(MenuVBox);
 
 		UImage* Crest = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_TitleCrest"));
-		Crest->SetBrush(MakeImageBrush(Tex.TitleCrest, FVector2D(96.0f, 48.0f)));
+		Crest->SetBrush(MakeImageBrush(Tex.TitleCrest, FVector2D(256.0f, 64.0f)));
 		UVerticalBoxSlot* CrestSlot = MenuVBox->AddChildToVerticalBox(Crest);
-		CrestSlot->SetHorizontalAlignment(HAlign_Left);
-		CrestSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
+		CrestSlot->SetHorizontalAlignment(HAlign_Center);
+		CrestSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
-		UTextBlock* Eyebrow = MakeText(Tree, TEXT("Txt_Eyebrow"), TEXT("AS AVENTURAS"), Fonts.Body, 14, ColLavender, ETextJustify::Left, 340);
-		MenuVBox->AddChildToVerticalBox(Eyebrow)->SetPadding(FMargin(2.0f, 0.0f, 0.0f, 2.0f));
+		UTextBlock* Eyebrow = MakeText(Tree, TEXT("Txt_Eyebrow"), TEXT("AS AVENTURAS"), Fonts.Body, 14, ColLavender, ETextJustify::Center, 420);
+		UVerticalBoxSlot* EyebrowSlot = MenuVBox->AddChildToVerticalBox(Eyebrow);
+		EyebrowSlot->SetHorizontalAlignment(HAlign_Center);
+		EyebrowSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 2.0f));
 
-		UTextBlock* Title = MakeText(Tree, TEXT("Txt_Titulo"), TEXT("DO RATINHO"), Fonts.Display, 48, ColIvory, ETextJustify::Left, 60, 2.0f);
-		MenuVBox->AddChildToVerticalBox(Title)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 14.0f));
+		UTextBlock* Title = MakeText(Tree, TEXT("Txt_Titulo"), TEXT("DO RATINHO"), Fonts.Display, 48, ColIvory, ETextJustify::Center, 70, 2.0f);
+		UVerticalBoxSlot* TitleSlot = MenuVBox->AddChildToVerticalBox(Title);
+		TitleSlot->SetHorizontalAlignment(HAlign_Center);
+		TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 12.0f));
 
 		UImage* Hairline = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_Hairline"));
-		Hairline->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(280.0f, 8.0f)));
+		Hairline->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(320.0f, 15.0f)));
 		UVerticalBoxSlot* SHair = MenuVBox->AddChildToVerticalBox(Hairline);
-		SHair->SetHorizontalAlignment(HAlign_Left);
+		SHair->SetHorizontalAlignment(HAlign_Center);
 		SHair->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 26.0f));
 
 		auto AddMenuBtn = [&](const FName& BtnName, const FString& Label, bool bPrimary, float BotPad)
 		{
 			USizeBox* Box = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), *FString::Printf(TEXT("Box_%s"), *BtnName.ToString()));
-			Box->SetWidthOverride(290.0f);
-			Box->SetHeightOverride(bPrimary ? 54.0f : 48.0f);
-			Box->AddChild(MakeEditorialButton(Tree, BtnName, Label, Tex, Fonts.Body, true, bPrimary, bPrimary ? 20 : 18));
+			Box->SetWidthOverride(320.0f);
+			Box->SetHeightOverride(bPrimary ? 56.0f : 48.0f);
+			Box->AddChild(MakeEditorialButton(Tree, BtnName, Label, Tex, Fonts.Body, false, bPrimary, bPrimary ? 20 : 17));
 			UVerticalBoxSlot* Sl = MenuVBox->AddChildToVerticalBox(Box);
-			Sl->SetHorizontalAlignment(HAlign_Left);
+			Sl->SetHorizontalAlignment(HAlign_Center);
 			Sl->SetPadding(FMargin(0.0f, 0.0f, 0.0f, BotPad));
 		};
 
@@ -601,65 +583,81 @@ namespace
 
 		// Controls Drawer (toggled by Btn_Controles)
 		UBorder* PanelControles = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel_Controles"));
-		PanelControles->SetBrush(MakeBoxBrush(Tex.MenuPanel, 12.0f));
-		PanelControles->SetPadding(FMargin(36.0f, 32.0f));
+		PanelControles->SetBrush(MakeBoxBrush(Tex.MenuPanel, 36.0f));
+		PanelControles->SetPadding(FMargin(42.0f, 34.0f, 42.0f, 36.0f));
 		PanelControles->SetVisibility(ESlateVisibility::Collapsed);
 
 		UCanvasPanelSlot* CtrlAnchor = Root->AddChildToCanvas(PanelControles);
 		CtrlAnchor->SetAnchors(FAnchors(0.0f, 0.5f, 0.0f, 0.5f));
 		CtrlAnchor->SetAlignment(FVector2D(0.0f, 0.5f));
-		CtrlAnchor->SetOffsets(FMargin(74.0f, 0.0f, 0.0f, 0.0f));
+		CtrlAnchor->SetOffsets(FMargin(78.0f, 0.0f, 0.0f, 0.0f));
 		CtrlAnchor->SetAutoSize(true);
 
 		UVerticalBox* CtrlBox = Tree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Ctrl_VBox"));
 		PanelControles->AddChild(CtrlBox);
 
-		UTextBlock* CtrlTitle = MakeText(Tree, TEXT("Txt_CtrlTitulo"), TEXT("CONTROLES"), Fonts.Display, 28, ColGold, ETextJustify::Left, 120);
-		CtrlBox->AddChildToVerticalBox(CtrlTitle)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
+		UTextBlock* CtrlTitle = MakeText(Tree, TEXT("Txt_CtrlTitulo"), TEXT("CONTROLES"), Fonts.Display, 30, ColGold, ETextJustify::Center, 180);
+		UVerticalBoxSlot* CtrlTitleSlot = CtrlBox->AddChildToVerticalBox(CtrlTitle);
+		CtrlTitleSlot->SetHorizontalAlignment(HAlign_Center);
+		CtrlTitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 
 		UImage* CtrlLine = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_CtrlLine"));
-		CtrlLine->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(440.0f, 8.0f)));
-		CtrlBox->AddChildToVerticalBox(CtrlLine)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 18.0f));
+		CtrlLine->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(460.0f, 16.0f)));
+		UVerticalBoxSlot* CtrlLineSlot = CtrlBox->AddChildToVerticalBox(CtrlLine);
+		CtrlLineSlot->SetHorizontalAlignment(HAlign_Center);
+		CtrlLineSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
 
 		struct FKeyEntry { const TCHAR* Key; const TCHAR* Desc; };
 		const FKeyEntry Keys[] = {
-			{ TEXT("A/D · DPAD · L-STICK"), TEXT("Mover") },
-			{ TEXT("SPACE · A / X / B"), TEXT("Pular e pulo duplo") },
-			{ TEXT("SHIFT · LB / L1 / L"), TEXT("Dash") },
-			{ TEXT("J/CLIQUE · RB/R1/R"), TEXT("Atacar (gatilho direito também)") },
-			{ TEXT("W / ↑ · R-STICK ↑"), TEXT("Mirar para cima") },
-			{ TEXT("ESC · START / OPTIONS / +"), TEXT("Pausar") },
+			{ TEXT("A / D  ·  L-Stick"), TEXT("Mover") },
+			{ TEXT("Espaço  ·  A / X"), TEXT("Pular e pulo duplo") },
+			{ TEXT("Shift  ·  LB / L1"), TEXT("Dash") },
+			{ TEXT("J / Clique  ·  RB / R1"), TEXT("Atacar (ou gatilho direito)") },
+			{ TEXT("W / ↑  ·  R-Stick ↑"), TEXT("Mirar para cima") },
+			{ TEXT("Esc  ·  Start / +"), TEXT("Pausar") },
 		};
 		for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
 		{
 			UWidget* Row = MakeKeycapRow(Tree, FString::FromInt(i), Keys[i].Key, Keys[i].Desc, Tex, Fonts);
-			CtrlBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 11.0f));
+			CtrlBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
 		}
 
-		UTextBlock* ControllerTip = MakeText(Tree, TEXT("Txt_ControllerTip"),
-			TEXT("Menus: face inferior confirma (Xbox A / PS X / Switch B); face direita volta (Xbox B / PS O / Switch A)."),
-			Fonts.Body, 13, ColLavender, ETextJustify::Left, 0);
-		ControllerTip->SetAutoWrapText(true);
-		USizeBox* ControllerTipWrap = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Box_ControllerTip"));
-		ControllerTipWrap->SetWidthOverride(440.0f);
-		ControllerTipWrap->AddChild(ControllerTip);
-		CtrlBox->AddChildToVerticalBox(ControllerTipWrap)->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 8.0f));
+		UImage* CtrlFooterLine = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_CtrlFooterLine"));
+		CtrlFooterLine->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(420.0f, 14.0f)));
+		UVerticalBoxSlot* FooterLineSlot = CtrlBox->AddChildToVerticalBox(CtrlFooterLine);
+		FooterLineSlot->SetHorizontalAlignment(HAlign_Center);
+		FooterLineSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 14.0f));
 
 		UTextBlock* RuleTip = MakeText(Tree, TEXT("Txt_MasteryTip"),
-			TEXT("Colete 100% das moedas nas 2 primeiras fases para +1 vida no Castelo."),
-			Fonts.Body, 14, ColLavender, ETextJustify::Left, 10);
+			TEXT("Colete 100% das moedas na Vila e no Burgo para +1 vida no Castelo."),
+			Fonts.Body, 15, ColGold, ETextJustify::Center, 10);
 		RuleTip->SetAutoWrapText(true);
+		SetWrapTextAt(RuleTip, 460.0f);
 		USizeBox* TipWrap = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Box_MasteryTip"));
-		TipWrap->SetWidthOverride(440.0f);
+		TipWrap->SetWidthOverride(460.0f);
 		TipWrap->AddChild(RuleTip);
-		CtrlBox->AddChildToVerticalBox(TipWrap)->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 18.0f));
+		UVerticalBoxSlot* TipSlot = CtrlBox->AddChildToVerticalBox(TipWrap);
+		TipSlot->SetHorizontalAlignment(HAlign_Center);
+		TipSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+
+		UTextBlock* ControllerTip = MakeText(Tree, TEXT("Txt_ControllerTip"),
+			TEXT("Controle nos menus: botão inferior confirma  ·  botão direito volta"),
+			Fonts.Body, 13, ColMutedLavender, ETextJustify::Center, 0);
+		ControllerTip->SetAutoWrapText(true);
+		SetWrapTextAt(ControllerTip, 460.0f);
+		USizeBox* ControllerTipWrap = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Box_ControllerTip"));
+		ControllerTipWrap->SetWidthOverride(460.0f);
+		ControllerTipWrap->AddChild(ControllerTip);
+		UVerticalBoxSlot* CtrlTipSlot = CtrlBox->AddChildToVerticalBox(ControllerTipWrap);
+		CtrlTipSlot->SetHorizontalAlignment(HAlign_Center);
+		CtrlTipSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 20.0f));
 
 		USizeBox* BackBox = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Box_BtnVoltar"));
-		BackBox->SetWidthOverride(220.0f);
-		BackBox->SetHeightOverride(48.0f);
-		BackBox->AddChild(MakeEditorialButton(Tree, TEXT("Btn_Voltar"), TEXT("VOLTAR"), Tex, Fonts.Body, false, true, 17));
+		BackBox->SetWidthOverride(240.0f);
+		BackBox->SetHeightOverride(50.0f);
+		BackBox->AddChild(MakeEditorialButton(Tree, TEXT("Btn_Voltar"), TEXT("VOLTAR"), Tex, Fonts.Body, false, true, 18));
 		UVerticalBoxSlot* SBack = CtrlBox->AddChildToVerticalBox(BackBox);
-		SBack->SetHorizontalAlignment(HAlign_Left);
+		SBack->SetHorizontalAlignment(HAlign_Center);
 
 		AddOpacityAnim(WBP, TEXT("Anim_FadeIn"), CardBorder, 0.0f, 1.0f, 0.30f);
 		AddOpacityAnim(WBP, TEXT("Anim_ControlsToggle"), PanelControles, 0.0f, 1.0f, 0.18f);
@@ -677,8 +675,8 @@ namespace
 
 		// Top-Left Framed Obsidian Pill: Hearts + Objective
 		UBorder* StatusPill = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_Status"));
-		StatusPill->SetBrush(MakeBoxBrush(Tex.HudPill, 8.0f));
-		StatusPill->SetPadding(FMargin(16.0f, 11.0f));
+		StatusPill->SetBrush(MakeBoxBrush(Tex.HudPill, 26.0f));
+		StatusPill->SetPadding(FMargin(18.0f, 12.0f));
 		UCanvasPanelSlot* TLSlot = Root->AddChildToCanvas(StatusPill);
 		TLSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
 		TLSlot->SetOffsets(FMargin(28.0f, 22.0f, 0.0f, 0.0f));
@@ -696,7 +694,7 @@ namespace
 		for (int32 i = 0; i < 3; ++i)
 		{
 			UImage* Heart = Tree->ConstructWidget<UImage>(UImage::StaticClass(), HeartNames[i]);
-			Heart->SetBrush(MakeImageBrush(Tex.HeartFull, FVector2D(30.0f, 30.0f)));
+			Heart->SetBrush(MakeImageBrush(Tex.HeartFull, FVector2D(32.0f, 32.0f)));
 			if (i >= 1)
 			{
 				Heart->SetVisibility(ESlateVisibility::Collapsed);
@@ -710,7 +708,7 @@ namespace
 		StatusRow->AddChildToHorizontalBox(ObjRow)->SetVerticalAlignment(VAlign_Center);
 
 		UImage* ObjIcon = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_ObjetivoIcon"));
-		ObjIcon->SetBrush(MakeImageBrush(Tex.IconSkull, FVector2D(26.0f, 26.0f)));
+		ObjIcon->SetBrush(MakeImageBrush(Tex.IconSkull, FVector2D(28.0f, 28.0f)));
 		UHorizontalBoxSlot* OS1 = ObjRow->AddChildToHorizontalBox(ObjIcon);
 		OS1->SetVerticalAlignment(VAlign_Center);
 		OS1->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
@@ -720,8 +718,8 @@ namespace
 
 		// Top-Right Framed Obsidian Pill: X / Y Coin Counter (turns gold on 100%)
 		UBorder* CoinPill = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_Coins"));
-		CoinPill->SetBrush(MakeBoxBrush(Tex.HudPill, 8.0f));
-		CoinPill->SetPadding(FMargin(16.0f, 11.0f));
+		CoinPill->SetBrush(MakeBoxBrush(Tex.HudPill, 26.0f));
+		CoinPill->SetPadding(FMargin(18.0f, 12.0f));
 		UCanvasPanelSlot* TRSlot = Root->AddChildToCanvas(CoinPill);
 		TRSlot->SetAnchors(FAnchors(1.0f, 0.0f, 1.0f, 0.0f));
 		TRSlot->SetAlignment(FVector2D(1.0f, 0.0f));
@@ -733,7 +731,7 @@ namespace
 
 		UImage* ImgMoeda = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_Moeda"));
 		ImgMoeda->SetRenderTransformPivot(FVector2D(0.5f, 0.5f));
-		ImgMoeda->SetBrush(MakeImageBrush(Tex.IconCoin, FVector2D(28.0f, 28.0f)));
+		ImgMoeda->SetBrush(MakeImageBrush(Tex.IconCoin, FVector2D(30.0f, 30.0f)));
 		UHorizontalBoxSlot* RC1 = RightHBox->AddChildToHorizontalBox(ImgMoeda);
 		RC1->SetVerticalAlignment(VAlign_Center);
 		RC1->SetPadding(FMargin(0.0f, 0.0f, 10.0f, 0.0f));
@@ -743,10 +741,10 @@ namespace
 
 		// Transient Framed Stage Banner (fades out cleanly after 2.4s in C++)
 		UBorder* StageBanner = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Box_StageBanner"));
-		StageBanner->SetBrush(MakeBoxBrush(Tex.MenuPanel, 12.0f));
-		StageBanner->SetPadding(FMargin(36.0f, 16.0f));
+		StageBanner->SetBrush(MakeBoxBrush(Tex.MenuPanel, 36.0f));
+		StageBanner->SetPadding(FMargin(44.0f, 20.0f));
 		UCanvasPanelSlot* BannerSlot = Root->AddChildToCanvas(StageBanner);
-		BannerSlot->SetAnchors(FAnchors(0.5f, 0.12f, 0.5f, 0.12f));
+		BannerSlot->SetAnchors(FAnchors(0.5f, 0.11f, 0.5f, 0.11f));
 		BannerSlot->SetAlignment(FVector2D(0.5f, 0.0f));
 		BannerSlot->SetOffsets(FMargin(0.0f));
 		BannerSlot->SetAutoSize(true);
@@ -754,20 +752,19 @@ namespace
 		UVerticalBox* BannerVBox = Tree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("StageBanner_VBox"));
 		StageBanner->AddChild(BannerVBox);
 
-		UTextBlock* TxtFase = MakeText(Tree, TEXT("Txt_Fase"), TEXT("A VILA"), Fonts.Display, 28, ColIvory, ETextJustify::Center, 220, 1.5f);
+		UTextBlock* TxtFase = MakeText(Tree, TEXT("Txt_Fase"), TEXT("A VILA"), Fonts.Display, 30, ColIvory, ETextJustify::Center, 220, 1.5f);
 		UVerticalBoxSlot* SBF = BannerVBox->AddChildToVerticalBox(TxtFase);
 		SBF->SetHorizontalAlignment(HAlign_Center);
 		SBF->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 
 		UImage* BannerLine = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_BannerLine"));
-		BannerLine->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(220.0f, 8.0f)));
+		BannerLine->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(240.0f, 12.0f)));
 		BannerVBox->AddChildToVerticalBox(BannerLine)->SetHorizontalAlignment(HAlign_Center);
 
 		// Floating Character Speech Bubble (world-projected in C++ NativeTick)
 		UBorder* SpeechBubble = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel_SpeechBubble"));
-		SpeechBubble->SetBrush(MakeBoxBrush(Tex.SpeechBubble, 10.0f));
-		SpeechBubble->SetBrushColor(FLinearColor(0.06f, 0.035f, 0.12f, 1.0f));
-		SpeechBubble->SetPadding(FMargin(16.0f, 11.0f));
+		SpeechBubble->SetBrush(MakeBoxBrush(Tex.SpeechBubble, 30.0f));
+		SpeechBubble->SetPadding(FMargin(22.0f, 15.0f));
 		SpeechBubble->SetVisibility(ESlateVisibility::Collapsed);
 		UCanvasPanelSlot* SBSlot = Root->AddChildToCanvas(SpeechBubble);
 		SBSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
@@ -776,26 +773,29 @@ namespace
 		SBSlot->SetAutoSize(true);
 
 		USizeBox* BubbleWidthCap = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("Box_SpeechTextCap"));
-		BubbleWidthCap->SetWidthOverride(460.0f);
+		BubbleWidthCap->SetMinDesiredWidth(160.0f);
+		BubbleWidthCap->SetMaxDesiredWidth(440.0f);
 		SpeechBubble->AddChild(BubbleWidthCap);
 
 		UTextBlock* TxtSpeech = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("Txt_SpeechBubble"));
 		TxtSpeech->SetText(FText::FromString(TEXT("...")));
-		TxtSpeech->SetFont(MakeFontInfo(Fonts.Body, 21, 0, 1.5f, ColInkDark));
+		TxtSpeech->SetFont(MakeFontInfo(Fonts.Body, 18, 0, 1.2f, ColShadow));
 		TxtSpeech->SetColorAndOpacity(FSlateColor(ColIvory));
-		TxtSpeech->SetShadowColorAndOpacity(FLinearColor(0.015f, 0.01f, 0.035f, 1.0f));
-		TxtSpeech->SetShadowOffset(FVector2D(1.5f, 1.5f));
+		TxtSpeech->SetShadowColorAndOpacity(ColShadow);
+		TxtSpeech->SetShadowOffset(FVector2D(1.2f, 1.2f));
 		TxtSpeech->SetJustification(ETextJustify::Center);
-		TxtSpeech->SetAutoWrapText(true);
+		// Disable AutoWrapText so SSizeBox MinDesiredWidth doesn't trap wrapping at 160px; WrapTextAt wraps cleanly at 380px.
+		TxtSpeech->SetAutoWrapText(false);
+		SetWrapTextAt(TxtSpeech, 380.0f);
 		BubbleWidthCap->AddChild(TxtSpeech);
 
 		UImage* SpeechTail = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_SpeechTail"));
-		SpeechTail->SetBrush(MakeImageBrush(Tex.SpeechTail, FVector2D(24.0f, 14.0f)));
+		SpeechTail->SetBrush(MakeImageBrush(Tex.SpeechTail, FVector2D(30.0f, 18.0f)));
 		SpeechTail->SetVisibility(ESlateVisibility::Collapsed);
 		UCanvasPanelSlot* TailSlot = Root->AddChildToCanvas(SpeechTail);
 		TailSlot->SetAnchors(FAnchors(0.0f, 0.0f, 0.0f, 0.0f));
 		TailSlot->SetAlignment(FVector2D(0.5f, 0.0f));
-		TailSlot->SetPosition(FVector2D(400.0f, 238.0f));
+		TailSlot->SetPosition(FVector2D(400.0f, 235.0f));
 		TailSlot->SetAutoSize(true);
 
 		AddScalePopAnim(WBP, TEXT("Anim_CoinPop"), ImgMoeda, 1.32f, 0.22f);
@@ -834,8 +834,8 @@ namespace
 	UVerticalBox* AddFramedCenteredCard(UWidgetTree* Tree, UCanvasPanel* Root, const FTexCache& Tex, UBorder*& OutCard)
 	{
 		OutCard = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Card_Border"));
-		OutCard->SetBrush(MakeBoxBrush(Tex.MenuPanel, 12.0f));
-		OutCard->SetPadding(FMargin(48.0f, 38.0f));
+		OutCard->SetBrush(MakeBoxBrush(Tex.MenuPanel, 36.0f));
+		OutCard->SetPadding(FMargin(48.0f, 40.0f));
 
 		UCanvasPanelSlot* CSlot = Root->AddChildToCanvas(OutCard);
 		CSlot->SetAnchors(FAnchors(0.5f, 0.5f, 0.5f, 0.5f));
@@ -852,9 +852,9 @@ namespace
 		const FTexCache& Tex, const FFontCache& Fonts, bool bPrimary, float BotPad)
 	{
 		USizeBox* SBox = Tree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), *FString::Printf(TEXT("Box_%s"), *BtnName.ToString()));
-		SBox->SetWidthOverride(290.0f);
-		SBox->SetHeightOverride(bPrimary ? 54.0f : 48.0f);
-		SBox->AddChild(MakeEditorialButton(Tree, BtnName, Label, Tex, Fonts.Body, false, bPrimary, bPrimary ? 19 : 18));
+		SBox->SetWidthOverride(320.0f);
+		SBox->SetHeightOverride(bPrimary ? 56.0f : 48.0f);
+		SBox->AddChild(MakeEditorialButton(Tree, BtnName, Label, Tex, Fonts.Body, false, bPrimary, bPrimary ? 19 : 17));
 		UVerticalBoxSlot* Sl = Box->AddChildToVerticalBox(SBox);
 		Sl->SetHorizontalAlignment(HAlign_Center);
 		Sl->SetPadding(FMargin(0.0f, 0.0f, 0.0f, BotPad));
@@ -863,14 +863,14 @@ namespace
 	UWidget* MakeIconStatsRow(UWidgetTree* Tree, const FTexCache& Tex, const FFontCache& Fonts, const FString& DefaultEnemies)
 	{
 		UBorder* StatsFrame = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Border_StatsRow"));
-		StatsFrame->SetBrush(MakeBoxBrush(Tex.HudPill, 8.0f));
-		StatsFrame->SetPadding(FMargin(20.0f, 10.0f));
+		StatsFrame->SetBrush(MakeBoxBrush(Tex.HudPill, 26.0f));
+		StatsFrame->SetPadding(FMargin(22.0f, 12.0f));
 
 		UHorizontalBox* Row = Tree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Stats_HBox"));
 		StatsFrame->AddChild(Row);
 
 		UImage* CoinIcon = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_StatCoin"));
-		CoinIcon->SetBrush(MakeImageBrush(Tex.IconCoin, FVector2D(26.0f, 26.0f)));
+		CoinIcon->SetBrush(MakeImageBrush(Tex.IconCoin, FVector2D(28.0f, 28.0f)));
 		UHorizontalBoxSlot* S1 = Row->AddChildToHorizontalBox(CoinIcon);
 		S1->SetVerticalAlignment(VAlign_Center);
 		S1->SetPadding(FMargin(0.0f, 0.0f, 10.0f, 0.0f));
@@ -881,7 +881,7 @@ namespace
 		S2->SetPadding(FMargin(0.0f, 0.0f, 34.0f, 0.0f));
 
 		UImage* SkullIcon = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_StatSkull"));
-		SkullIcon->SetBrush(MakeImageBrush(Tex.IconSkull, FVector2D(24.0f, 24.0f)));
+		SkullIcon->SetBrush(MakeImageBrush(Tex.IconSkull, FVector2D(26.0f, 26.0f)));
 		UHorizontalBoxSlot* S3 = Row->AddChildToHorizontalBox(SkullIcon);
 		S3->SetVerticalAlignment(VAlign_Center);
 		S3->SetPadding(FMargin(0.0f, 0.0f, 10.0f, 0.0f));
@@ -906,7 +906,7 @@ namespace
 		Box->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
 		UImage* Div = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_Hairline"));
-		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(260.0f, 8.0f)));
+		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(280.0f, 14.0f)));
 		UVerticalBoxSlot* SDiv = Box->AddChildToVerticalBox(Div);
 		SDiv->SetHorizontalAlignment(HAlign_Center);
 		SDiv->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 24.0f));
@@ -933,7 +933,7 @@ namespace
 		Box->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
 		UImage* Div = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_Hairline"));
-		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(280.0f, 8.0f)));
+		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(300.0f, 14.0f)));
 		UVerticalBoxSlot* SDiv = Box->AddChildToVerticalBox(Div);
 		SDiv->SetHorizontalAlignment(HAlign_Center);
 		SDiv->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 18.0f));
@@ -961,14 +961,16 @@ namespace
 		UVerticalBox* Box = AddFramedCenteredCard(Tree, Root, Tex, Card);
 
 		UImage* Crest = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_VictoryCrest"));
-		Crest->SetBrush(MakeImageBrush(Tex.TitleCrest, FVector2D(96.0f, 48.0f)));
-		Box->AddChildToVerticalBox(Crest)->SetHorizontalAlignment(HAlign_Center);
+		Crest->SetBrush(MakeImageBrush(Tex.TitleCrest, FVector2D(224.0f, 56.0f)));
+		UVerticalBoxSlot* VCrestSlot = Box->AddChildToVerticalBox(Crest);
+		VCrestSlot->SetHorizontalAlignment(HAlign_Center);
+		VCrestSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
 
 		UTextBlock* Title = MakeText(Tree, TEXT("Txt_Titulo"), TEXT("VITÓRIA"), Fonts.Display, 46, ColGold, ETextJustify::Center, 240, 1.5f);
 		Box->AddChildToVerticalBox(Title)->SetHorizontalAlignment(HAlign_Center);
 
 		UImage* Div = Tree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("Img_Hairline"));
-		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(280.0f, 8.0f)));
+		Div->SetBrush(MakeImageBrush(Tex.DividerDream, FVector2D(300.0f, 14.0f)));
 		UVerticalBoxSlot* SDiv = Box->AddChildToVerticalBox(Div);
 		SDiv->SetHorizontalAlignment(HAlign_Center);
 		SDiv->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 18.0f));
@@ -999,39 +1001,47 @@ int32 UProjetoBuildUICommandlet::Main(const FString& Params)
 	FTexCache Tex;
 	Tex.ScrimLeft = ImportUITexture(TEXT("T_UI_Scrim_Left"), PngDir / TEXT("T_UI_Scrim_Left.png"), TF_Bilinear);
 	Tex.VigRadial = ImportUITexture(TEXT("T_UI_Vignette_Radial"), PngDir / TEXT("T_UI_Vignette_Radial.png"), TF_Bilinear);
-	Tex.HudPill = ImportUITexture(TEXT("T_UI_HudPill"), PngDir / TEXT("T_UI_HudPill.png"), TF_Nearest);
-	Tex.HudPillGold = ImportUITexture(TEXT("T_UI_HudPill_Gold"), PngDir / TEXT("T_UI_HudPill_Gold.png"), TF_Nearest);
-	Tex.MenuPanel = ImportUITexture(TEXT("T_UI_MenuPanel"), PngDir / TEXT("T_UI_MenuPanel.png"), TF_Nearest);
+	Tex.HudPill = ImportUITexture(TEXT("T_UI_HudPill"), PngDir / TEXT("T_UI_HudPill.png"), TF_Bilinear);
+	Tex.HudPillGold = ImportUITexture(TEXT("T_UI_HudPill_Gold"), PngDir / TEXT("T_UI_HudPill_Gold.png"), TF_Bilinear);
+	Tex.MenuPanel = ImportUITexture(TEXT("T_UI_MenuPanel"), PngDir / TEXT("T_UI_MenuPanel.png"), TF_Bilinear);
 	Tex.DividerDream = ImportUITexture(TEXT("T_UI_Divider_Dream"), PngDir / TEXT("T_UI_Divider_Dream.png"), TF_Bilinear);
-	Tex.TitleCrest = ImportUITexture(TEXT("T_UI_TitleCrest"), PngDir / TEXT("T_UI_TitleCrest.png"), TF_Nearest);
-	Tex.BtnNorm = ImportUITexture(TEXT("T_UI_Btn_Norm"), PngDir / TEXT("T_UI_Btn_Norm.png"), TF_Nearest);
-	Tex.BtnHov = ImportUITexture(TEXT("T_UI_Btn_Hov"), PngDir / TEXT("T_UI_Btn_Hov.png"), TF_Nearest);
-	Tex.BtnPrs = ImportUITexture(TEXT("T_UI_Btn_Prs"), PngDir / TEXT("T_UI_Btn_Prs.png"), TF_Nearest);
-	Tex.BtnPrimNorm = ImportUITexture(TEXT("T_UI_Btn_Prim_Norm"), PngDir / TEXT("T_UI_Btn_Prim_Norm.png"), TF_Nearest);
-	Tex.BtnPrimHov = ImportUITexture(TEXT("T_UI_Btn_Prim_Hov"), PngDir / TEXT("T_UI_Btn_Prim_Hov.png"), TF_Nearest);
-	Tex.BtnPrimPrs = ImportUITexture(TEXT("T_UI_Btn_Prim_Prs"), PngDir / TEXT("T_UI_Btn_Prim_Prs.png"), TF_Nearest);
-	Tex.KeycapClean = ImportUITexture(TEXT("T_UI_Keycap"), PngDir / TEXT("T_UI_Keycap.png"), TF_Nearest);
-	Tex.HeartFull = ImportUITexture(TEXT("T_UI_Icon_Heart_Full"), PngDir / TEXT("T_UI_Icon_Heart_Full.png"), TF_Nearest);
-	Tex.HeartEmpty = ImportUITexture(TEXT("T_UI_Icon_Heart_Empty"), PngDir / TEXT("T_UI_Icon_Heart_Empty.png"), TF_Nearest);
-	Tex.IconCoin = ImportUITexture(TEXT("T_UI_Icon_Coin_Clean"), PngDir / TEXT("T_UI_Icon_Coin.png"), TF_Nearest);
-	Tex.IconSkull = ImportUITexture(TEXT("T_UI_Icon_Skull_Clean"), PngDir / TEXT("T_UI_Icon_Skull.png"), TF_Nearest);
-	Tex.IconGate = ImportUITexture(TEXT("T_UI_Icon_Gate_Clean"), PngDir / TEXT("T_UI_Icon_Gate.png"), TF_Nearest);
-	Tex.SpeechBubble = ImportUITexture(TEXT("T_UI_SpeechBubble"), PngDir / TEXT("T_UI_SpeechBubble.png"), TF_Nearest);
-	Tex.SpeechTail = ImportUITexture(TEXT("T_UI_SpeechTail"), PngDir / TEXT("T_UI_SpeechTail.png"), TF_Nearest);
+	Tex.TitleCrest = ImportUITexture(TEXT("T_UI_TitleCrest"), PngDir / TEXT("T_UI_TitleCrest.png"), TF_Bilinear);
+	Tex.BtnNorm = ImportUITexture(TEXT("T_UI_Btn_Norm"), PngDir / TEXT("T_UI_Btn_Norm.png"), TF_Bilinear);
+	Tex.BtnHov = ImportUITexture(TEXT("T_UI_Btn_Hov"), PngDir / TEXT("T_UI_Btn_Hov.png"), TF_Bilinear);
+	Tex.BtnPrs = ImportUITexture(TEXT("T_UI_Btn_Prs"), PngDir / TEXT("T_UI_Btn_Prs.png"), TF_Bilinear);
+	Tex.BtnPrimNorm = ImportUITexture(TEXT("T_UI_Btn_Prim_Norm"), PngDir / TEXT("T_UI_Btn_Prim_Norm.png"), TF_Bilinear);
+	Tex.BtnPrimHov = ImportUITexture(TEXT("T_UI_Btn_Prim_Hov"), PngDir / TEXT("T_UI_Btn_Prim_Hov.png"), TF_Bilinear);
+	Tex.BtnPrimPrs = ImportUITexture(TEXT("T_UI_Btn_Prim_Prs"), PngDir / TEXT("T_UI_Btn_Prim_Prs.png"), TF_Bilinear);
+	Tex.KeycapClean = ImportUITexture(TEXT("T_UI_Keycap"), PngDir / TEXT("T_UI_Keycap.png"), TF_Bilinear);
+	Tex.HeartFull = ImportUITexture(TEXT("T_UI_Icon_Heart_Full"), PngDir / TEXT("T_UI_Icon_Heart_Full.png"), TF_Bilinear);
+	Tex.HeartEmpty = ImportUITexture(TEXT("T_UI_Icon_Heart_Empty"), PngDir / TEXT("T_UI_Icon_Heart_Empty.png"), TF_Bilinear);
+	Tex.IconCoin = ImportUITexture(TEXT("T_UI_Icon_Coin_Clean"), PngDir / TEXT("T_UI_Icon_Coin.png"), TF_Bilinear);
+	Tex.IconSkull = ImportUITexture(TEXT("T_UI_Icon_Skull_Clean"), PngDir / TEXT("T_UI_Icon_Skull.png"), TF_Bilinear);
+	Tex.IconGate = ImportUITexture(TEXT("T_UI_Icon_Gate_Clean"), PngDir / TEXT("T_UI_Icon_Gate.png"), TF_Bilinear);
+	Tex.SpeechBubble = ImportUITexture(TEXT("T_UI_SpeechBubble"), PngDir / TEXT("T_UI_SpeechBubble.png"), TF_Bilinear);
+	Tex.SpeechTail = ImportUITexture(TEXT("T_UI_SpeechTail"), PngDir / TEXT("T_UI_SpeechTail.png"), TF_Bilinear);
 
 	if (!Tex.ScrimLeft || !Tex.HudPill || !Tex.MenuPanel || !Tex.BtnNorm || !Tex.HeartFull || !Tex.IconCoin || !Tex.IconSkull || !Tex.IconGate || !Tex.SpeechBubble)
 	{
-		UE_LOG(LogTemp, Error, TEXT("ProjetoBuildUI: Missing required UI v3 textures"));
+		UE_LOG(LogTemp, Error, TEXT("ProjetoBuildUI: Missing required UI v4 textures"));
 		return 1;
 	}
 
 	FFontCache Fonts;
-	Fonts.Display = CreateInlineRuntimeFont(TEXT("F_Display_Cinzel"), FontDir / TEXT("Cinzel-Bold.ttf"), 32);
-	Fonts.Body = CreateInlineRuntimeFont(TEXT("F_UI_Body"), FontDir / TEXT("AlegreyaSans-Bold.ttf"), 18);
+	Fonts.Display = LoadObject<UFont>(nullptr, TEXT("/Game/UI/Fonts/F_Display_Cinzel.F_Display_Cinzel"));
+	if (!Fonts.Display)
+	{
+		Fonts.Display = CreateInlineRuntimeFont(TEXT("F_Display_Cinzel"), FontDir / TEXT("Cinzel-Bold.ttf"), 32);
+	}
+	Fonts.Body = LoadObject<UFont>(nullptr, TEXT("/Game/UI/Fonts/F_UI_Body.F_UI_Body"));
+	if (!Fonts.Body)
+	{
+		Fonts.Body = CreateInlineRuntimeFont(TEXT("F_UI_Body"), FontDir / TEXT("AlegreyaSans-Bold.ttf"), 18);
+	}
 
 	if (!Fonts.Display || !Fonts.Body)
 	{
-		UE_LOG(LogTemp, Error, TEXT("ProjetoBuildUI: Failed creating inline fonts"));
+		UE_LOG(LogTemp, Error, TEXT("ProjetoBuildUI: Failed loading or creating inline fonts"));
 		return 1;
 	}
 
@@ -1041,39 +1051,6 @@ int32 UProjetoBuildUICommandlet::Main(const FString& Params)
 	if (!BuildGameOver(Tex, Fonts)) return 1;
 	if (!BuildVictory(Tex, Fonts)) return 1;
 
-	if (UBlueprint* MenuGM = LoadObject<UBlueprint>(nullptr, TEXT("/Game/blueprints/GM_MainMenu.GM_MainMenu")))
-	{
-		if (FClassProperty* Prop = FindFProperty<FClassProperty>(AProjetoMainMenuGameMode::StaticClass(), TEXT("MainMenuWidgetClass")))
-		{
-			UObject* CDO = MenuGM->GeneratedClass->GetDefaultObject();
-			Prop->SetObjectPropertyValue_InContainer(CDO, LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/WBP_MainMenu.WBP_MainMenu_C")));
-		}
-		FKismetEditorUtilities::CompileBlueprint(MenuGM);
-		SavePkg(MenuGM);
-	}
-	if (UBlueprint* RatinhoBP = LoadObject<UBlueprint>(nullptr, TEXT("/Game/blueprints/ratinho_bp.ratinho_bp")))
-	{
-		if (ARatinhoCharacter* CDO = Cast<ARatinhoCharacter>(RatinhoBP->GeneratedClass->GetDefaultObject()))
-		{
-			CDO->HUDWidgetClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/WBP_HUD.WBP_HUD_C"));
-			CDO->PauseWidgetClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/WBP_PauseMenu.WBP_PauseMenu_C"));
-			CDO->GameOverWidgetClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/WBP_GameOver.WBP_GameOver_C"));
-		}
-		FKismetEditorUtilities::CompileBlueprint(RatinhoBP);
-		PreserveNativeCDOComponents(RatinhoBP);
-		SavePkg(RatinhoBP);
-	}
-	if (UBlueprint* GateBP = LoadObject<UBlueprint>(nullptr, TEXT("/Game/blueprints/gate_bp.gate_bp")))
-	{
-		if (AGateActor* CDO = Cast<AGateActor>(GateBP->GeneratedClass->GetDefaultObject()))
-		{
-			CDO->VictoryWidgetClass = LoadClass<UUserWidget>(nullptr, TEXT("/Game/UI/WBP_Victory.WBP_Victory_C"));
-		}
-		FKismetEditorUtilities::CompileBlueprint(GateBP);
-		PreserveNativeCDOComponents(GateBP);
-		SavePkg(GateBP);
-	}
-
-	UE_LOG(LogTemp, Display, TEXT("ProjetoBuildUI: COMPLETE (21 pixel-gothic UI textures + 2 inline fonts + 5 WBP_* widgets)"));
+	UE_LOG(LogTemp, Display, TEXT("ProjetoBuildUI: COMPLETE (21 high-res UI v4 textures + 5 WBP_* widgets)"));
 	return 0;
 }

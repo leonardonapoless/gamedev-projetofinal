@@ -21,13 +21,25 @@ namespace
 			}
 
 			const FVector2D Size = AllottedGeometry.GetLocalSize();
-			const float Inset = 2.0f;
+			// Hug the chamfered octagonal contour of T_UI_Btn_* (6px/2 = 3px shadow margin, 10px/2 = 5px chamfer)
+			const float Inset = 2.5f;
+			const float Chamfer = 5.5f;
+			const float L = Inset;
+			const float R = Size.X - Inset;
+			const float T = Inset;
+			const float B = Size.Y - Inset;
+
 			TArray<FVector2D> OutlinePoints;
-			OutlinePoints.Add(FVector2D(Inset, Inset));
-			OutlinePoints.Add(FVector2D(Size.X - Inset, Inset));
-			OutlinePoints.Add(FVector2D(Size.X - Inset, Size.Y - Inset));
-			OutlinePoints.Add(FVector2D(Inset, Size.Y - Inset));
-			OutlinePoints.Add(FVector2D(Inset, Inset));
+			OutlinePoints.Reserve(9);
+			OutlinePoints.Add(FVector2D(L + Chamfer, T));
+			OutlinePoints.Add(FVector2D(R - Chamfer, T));
+			OutlinePoints.Add(FVector2D(R, T + Chamfer));
+			OutlinePoints.Add(FVector2D(R, B - Chamfer));
+			OutlinePoints.Add(FVector2D(R - Chamfer, B));
+			OutlinePoints.Add(FVector2D(L + Chamfer, B));
+			OutlinePoints.Add(FVector2D(L, B - Chamfer));
+			OutlinePoints.Add(FVector2D(L, T + Chamfer));
+			OutlinePoints.Add(FVector2D(L + Chamfer, T));
 
 			FSlateDrawElement::MakeLines(
 				OutDrawElements,
@@ -35,9 +47,9 @@ namespace
 				AllottedGeometry.ToPaintGeometry(),
 				OutlinePoints,
 				ESlateDrawEffect::None,
-				FLinearColor(1.0f, 0.78f, 0.18f, 1.0f),
+				FLinearColor(1.0f, 0.90f, 0.52f, 0.90f),
 				true,
-				3.0f);
+				1.75f);
 			return BaseLayer + 1;
 		}
 	};

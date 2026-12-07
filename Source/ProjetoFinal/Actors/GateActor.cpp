@@ -164,6 +164,19 @@ void AGateActor::HandleGateStateChanged(bool bUnlocked, int32 CoinsHave, int32 C
 			Player->AddCameraTrauma(0.32f);
 		}
 		BP_OnPortalUnlocked();
+
+		// If the player was already standing inside the doorway when the final enemy died, trigger completion now.
+		if (!bTriggered && IsValid(Box))
+		{
+			if (ARatinhoCharacter* Player = Cast<ARatinhoCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+			{
+				if (!Player->IsDead() && Box->IsOverlappingActor(Player))
+				{
+					FHitResult DummyHit;
+					HandleBoxBeginOverlap(Box, Player, nullptr, 0, false, DummyHit);
+				}
+			}
+		}
 	}
 }
 
